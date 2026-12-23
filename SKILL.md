@@ -18,7 +18,7 @@ An issue has three parts:
 | Part | Content |
 |---|---|
 | Title | A summary of up to 8 words, in the language of the idea, without quotation marks or apostrophes |
-| Body | The user's own words, copied exactly: same language, spelling and punctuation. Leave out only the request itself, such as "capture this idea:" |
+| Body | The user's own words, copied exactly: same language, spelling and punctuation. After `/idea`, that is everything the user typed. In a sentence, leave out only the request itself, such as "capture this idea:" |
 | Labels | `idea`, plus up to two one-word topics in lowercase English |
 
 GitHub records the date. If the user gives no text, the idea is what they were just describing. If nothing fits, ask for it in one line.
@@ -43,7 +43,7 @@ IDEA_END
 | Result | Do this |
 |---|---|
 | An issue URL came back | Reply with one line in the user's language that says it is saved, with the title linked to the issue. Then continue the earlier work, if any. |
-| Repository not found | It does not exist, or this session has no access to it. Say the idea is not saved yet and ask whether to create a private repository. On a yes, run `gh repo create "$REPO" --private` (or the matching tool) and save the idea. |
+| Repository not found, or not enabled for this session | If this session has a tool that adds repositories, such as `add_repo`, add this one and save again. If there is no such tool, or it finds nothing, say the idea is not saved yet and ask whether to create a private repository. On a yes, create it (`gh repo create "$REPO" --private`, or the matching tool) and save the idea. |
 | Repository is public | Save nothing there. Tell the user, and ask them to make it private or name another one. |
 | Anything else | Say the idea is not saved, give the reason, and repeat the idea's full text so the user can copy it. |
 
@@ -51,11 +51,22 @@ An idea is saved only when GitHub returned an issue URL. Discuss, improve or bui
 
 ## Look back
 
-| The user wants | Command |
-|---|---|
-| Recent ideas | `gh issue list -R "$REPO" -l idea` |
-| Ideas about something | `gh issue list -R "$REPO" -l idea -S "checkout"` |
-| One idea in full | `gh issue view 12 -R "$REPO"` |
-| To archive an idea | `gh issue close 12 -R "$REPO"` |
+Set `REPO` as above first. These use the REST API because `gh issue` commands are blocked in Claude Code cloud sessions.
 
-Set `REPO` as above first. Show a list as one line per idea: number, title, topics, date.
+```bash
+# Recent ideas
+gh api "repos/$REPO/issues?labels=idea&per_page=30" \
+  --jq '.[] | "#\(.number) \(.title) [\([.labels[].name] - ["idea"] | join(", "))] \(.created_at[:10])"'
+
+# Ideas about something, archived ones included
+gh api -X GET search/issues -f q="repo:$REPO is:issue label:idea checkout" \
+  --jq '.items[] | "#\(.number) \(.title) (\(.state))"'
+
+# One idea in full
+gh api "repos/$REPO/issues/12" --jq '.title, .body'
+
+# Archive an idea
+gh api -X PATCH "repos/$REPO/issues/12" -f state=closed --jq '"#\(.number) \(.state)"'
+```
+
+A new idea can take a few seconds to appear in the list. Show a list as one line per idea: number, title, topics, date.
